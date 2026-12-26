@@ -235,6 +235,14 @@ $result = mysqli_query($conn, "SELECT p.*, c.category_name FROM products p JOIN 
       text-align: center;
     }
     .add-cart-btn:hover { background: #e94560; }
+    .add-cart-btn.disabled { background:#bbb; color:#fff; cursor:not-allowed; pointer-events:none; }
+    .img-link { width:100%; height:100%; display:flex; align-items:center; justify-content:center; text-decoration:none; color:inherit; }
+    .title-link { color:#111; text-decoration:none; }
+    .title-link:hover { color:#e94560; }
+    .stock-badge { display:inline-block; font-size:11px; font-weight:700; padding:3px 10px; border-radius:20px; margin-bottom:10px; }
+    .stock-in  { background:#d4edda; color:#155724; }
+    .stock-low { background:#fff3cd; color:#856404; }
+    .stock-out { background:#f8d7da; color:#721c24; }
 
     /* ── FEATURES BAR ── */
     .features {
@@ -351,22 +359,36 @@ $result = mysqli_query($conn, "SELECT p.*, c.category_name FROM products p JOIN 
   </div>
   <div class="product-grid">
     <?php while($row = mysqli_fetch_assoc($result)): ?>
-    <div class="product-card">
-      <div class="product-img">
-      <?php if(!empty($row['image']) && file_exists('images/' . $row['image'])): ?>
-  <img src="images/<?= htmlspecialchars($row['image']) ?>" alt="<?= htmlspecialchars($row['product_name']) ?>">
-<?php else: ?>
-  👕
-<?php endif; ?>
-        <button class="wish-btn">♡</button>
+      <?php
+        $stock = (int)($row['stock'] ?? 0);
+        if($stock <= 0)      { $sc = 'stock-out'; $st = 'Out of Stock'; }
+        elseif($stock <= 10) { $sc = 'stock-low'; $st = 'Only '.$stock.' left'; }
+        else                 { $sc = 'stock-in';  $st = 'In Stock'; }
+        $detail_url = 'product_detail.php?id=' . (int)$row['product_id'];
+      ?>
+      <div class="product-card">
+        <div class="product-img">
+          <a href="<?= $detail_url ?>" class="img-link">
+            <?php if(!empty($row['image']) && file_exists('images/' . $row['image'])): ?>
+              <img src="images/<?= htmlspecialchars($row['image']) ?>" alt="<?= htmlspecialchars($row['product_name']) ?>">
+            <?php else: ?>
+              👕
+            <?php endif; ?>
+          </a>
+          <button class="wish-btn">♡</button>
+        </div>
+        <div class="product-info">
+          <h4><a href="<?= $detail_url ?>" class="title-link"><?= htmlspecialchars($row['product_name']) ?></a></h4>
+          <div class="price">Rs. <?= number_format($row['price'], 0) ?></div>
+          <span class="stock-badge <?= $sc ?>"><?= $st ?></span>
+          <?php if($stock > 0): ?>
+            <a href="cart.php?add=<?= $row['product_id'] ?>" class="add-cart-btn">🛒 Add to Cart</a>
+          <?php else: ?>
+            <span class="add-cart-btn disabled">❌ Out of Stock</span>
+          <?php endif; ?>
+        </div>
       </div>
-      <div class="product-info">
-        <h4><?= htmlspecialchars($row['product_name']) ?></h4>
-        <div class="price">Rs. <?= number_format($row['price'], 0) ?></div>
-        <a href="cart.php?add=<?= $row['product_id'] ?>" class="add-cart-btn">🛒 Add to Cart</a>
-      </div>
-    </div>
-    <?php endwhile; ?>
+      <?php endwhile; ?>
   </div>
 </section>
 

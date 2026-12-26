@@ -120,8 +120,8 @@ $recent_products = mysqli_query($conn, "SELECT p.*, c.category_name FROM product
           <td><?= htmlspecialchars($row['category_name']) ?></td>
           <td>Rs. <?= number_format($row['price'], 0) ?></td>
           <td>
-            <span style="color:<?= $row['stock_qty'] < 10 ? '#e94560' : '#2D7D46' ?>; font-weight:600;">
-              <?= $row['stock_qty'] ?>
+            <span style="color:<?= $row['stock'] < 10 ? '#e94560' : '#2D7D46' ?>; font-weight:600;">
+              <?= $row['stock'] ?>
             </span>
           </td>
         </tr>

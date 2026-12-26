@@ -2,13 +2,21 @@
 session_start();
 include 'config/db.php';
 
-// ── ADD TO CART ──────────────────────────────────────────────────
 if(isset($_GET['add'])) {
-    $pid = (int)$_GET['add'];
-    if(!isset($_SESSION['cart'][$pid])) {
-        $_SESSION['cart'][$pid] = 1;
-    } else {
-        $_SESSION['cart'][$pid]++;
+    $pid  = (int)$_GET['add'];
+    $want = isset($_GET['qty']) ? max(1, (int)$_GET['qty']) : 1;
+    $p = mysqli_fetch_assoc(mysqli_query($conn, "SELECT product_name, stock FROM products WHERE product_id=$pid"));
+    if($p) {
+        $stock   = (int)$p['stock'];
+        $current = isset($_SESSION['cart'][$pid]) ? (int)$_SESSION['cart'][$pid] : 0;
+        if($stock <= 0) {
+            $_SESSION['cart_error'] = $p['product_name'] . " is out of stock.";
+        } elseif($current + $want > $stock) {
+            $_SESSION['cart'][$pid] = $stock;
+            $_SESSION['cart_error'] = "Only $stock of " . $p['product_name'] . " available.";
+        } else {
+            $_SESSION['cart'][$pid] = $current + $want;
+        }
     }
     header("Location: cart.php");
     exit();
@@ -25,11 +33,18 @@ if(isset($_GET['remove'])) {
 // ── UPDATE QUANTITY ──────────────────────────────────────────────
 if(isset($_POST['update_cart'])) {
     foreach($_POST['qty'] as $pid => $qty) {
+        $pid = (int)$pid;
         $qty = (int)$qty;
-        if($qty > 0) {
-            $_SESSION['cart'][(int)$pid] = $qty;
+        $p = mysqli_fetch_assoc(mysqli_query($conn, "SELECT product_name, stock FROM products WHERE product_id=$pid"));
+        if($qty > 0 && $p) {
+            $stock = (int)$p['stock'];
+            if($qty > $stock) {
+                $qty = $stock;
+                $_SESSION['cart_error'] = "Only $stock of " . $p['product_name'] . " available.";
+            }
+            if($qty > 0) { $_SESSION['cart'][$pid] = $qty; } else { unset($_SESSION['cart'][$pid]); }
         } else {
-            unset($_SESSION['cart'][(int)$pid]);
+            unset($_SESSION['cart'][$pid]);
         }
     }
     header("Location: cart.php");
@@ -50,6 +65,19 @@ if(isset($_POST['place_order'])) {
     $user_id = $_SESSION['user_id'];
     $address = mysqli_real_escape_string($conn, trim($_POST['delivery_address']));
 
+    // Check stock before ordering
+    foreach($_SESSION['cart'] as $pid => $qty) {
+        $pid = (int)$pid;
+        $p = mysqli_fetch_assoc(mysqli_query($conn, "SELECT product_name, stock FROM products WHERE product_id=$pid"));
+        if(!$p || (int)$p['stock'] < $qty) {
+            $name = $p ? $p['product_name'] : 'A product';
+            $avail = $p ? (int)$p['stock'] : 0;
+            $_SESSION['cart_error'] = "$name: only $avail available. Please update your cart.";
+            header("Location: cart.php");
+            exit();
+        }
+    }
+
     // Calculate total
     $total = 0;
     foreach($_SESSION['cart'] as $pid => $qty) {
@@ -68,6 +96,8 @@ if(isset($_POST['place_order'])) {
         if($p) {
             mysqli_query($conn, "INSERT INTO order_items (order_id, product_id, quantity, unit_price) 
                                  VALUES ($order_id, $pid, $qty, {$p['price']})");
+            // Reduce stock automatically
+            mysqli_query($conn, "UPDATE products SET stock = stock - $qty WHERE product_id=$pid AND stock >= $qty");
         }
     }
 
@@ -330,6 +360,14 @@ if(!empty($_SESSION['cart'])) {
   <p><?= count($cart_items) ?> item(s) in your cart</p>
 </div>
 
+<?php if(!empty($_SESSION['cart_error'])): ?>
+<div style="max-width:1200px; margin:20px auto 0; padding:0 40px;">
+  <div style="background:#fde8ec; color:#c0392b; padding:12px 16px; border-radius:8px; font-size:14px; border-left:4px solid #e94560;">
+    ⚠️ <?= htmlspecialchars($_SESSION['cart_error']) ?>
+  </div>
+</div>
+<?php unset($_SESSION['cart_error']); endif; ?>
+
 <!-- CART LAYOUT -->
 <div class="cart-layout">
 
@@ -370,7 +408,7 @@ if(!empty($_SESSION['cart'])) {
                     </div>
                     <div>
                       <h4><?= htmlspecialchars($item['product_name']) ?></h4>
-                      <p>In Stock: <?= $item['stock_qty'] ?></p>
+                      <p>In Stock: <?= $item['stock'] ?></p>
                     </div>
                   </div>
                 </td>
@@ -378,7 +416,7 @@ if(!empty($_SESSION['cart'])) {
                 <td>
                   <input type="number" name="qty[<?= $item['product_id'] ?>]"
                          value="<?= $item['cart_qty'] ?>"
-                         min="0" max="<?= $item['stock_qty'] ?>"
+                         min="0" max="<?= $item['stock'] ?>"
                          class="qty-input">
                 </td>
                 <td class="subtotal-cell">Rs. <?= number_format($item['subtotal'], 0) ?></td>
